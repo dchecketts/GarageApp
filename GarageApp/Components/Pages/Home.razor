@@ -1,0 +1,559 @@
+﻿@using System.Globalization
+@using System.Text.RegularExpressions
+@using System.Timers
+@using GarageApp.Services
+@using GarageApp.Services.Ticket
+@using GarageApp.Services.Vehicles
+@rendermode InteractiveServer
+@inject GarageState Garage
+
+@page "/"
+
+<PageTitle>Ticket Processing</PageTitle>
+
+<section class="flex flex-col md:flex-row gap-5 p-10">
+    <div id="parking" class="bg-white dark:bg-gray-800 rounded-md shadow-md md:grow md:w-1/2 p-5 flex flex-col items-center gap-3">
+        <div class="mb-3">
+            <h2 class="text-2xl font-bold text-center">Parking</h2>
+            <p>This form is used to submit vehicle information to register a vehicle for an entry ticket into the parking garage.</p>
+        </div>
+        <section class="flex flex-col md:flex-row">
+            <div id="main-form" class="p-5 md:w-1/2 md:grow flex flex-col items-center">
+                <div class="flex gap-1 mb-2 w-full">
+                    <label
+                        for="license-plate-entry-field"
+                        class="grow w-1/3 text-right font-bold"
+                    >License Plate</label>
+                    <input
+                        type="text"
+                        id="license-plate-entry-field"
+                        placeholder="A-Z, 0-9, Space. >= 8 Char"
+                        maxlength="8"
+                        value="@_ticketForm.LicencePlate"
+                        @oninput="_ticketForm.HandlePlate"
+                        class="grow w-2/3 bg-gray-100 dark:bg-gray-900 rounded-xl px-2 py-1">
+                </div>
+                <div id="visual-details" class="flex flex-col gap-1 items-center mt-3 w-full">
+                    <h3 class="text-lg font-bold">Visual Details</h3>
+                    <div class="flex gap-1 items-center w-full">
+                        <label
+                            for="make-entry-field"
+                            class="grow w-1/3 text-center font-bold"
+                        >Make</label>
+                        <input
+                            type="text"
+                            id="make-entry-field"
+                            placeholder="Nissan"
+                            value="@_ticketForm.Make"
+                            @oninput="_ticketForm.HandleMake"
+                            class="grow w-2/3 bg-gray-100 dark:bg-gray-900 rounded-xl px-2 py-1">
+                    </div>
+                    <div class="flex gap-1 items-center w-full">
+                        <label
+                            for="model-entry-field"
+                            class="grow w-1/3 text-center font-bold"
+                        >Model</label>
+                        <input
+                            type="text"
+                            id="model-entry-field"
+                            placeholder="Cube"
+                            value="@_ticketForm.Model"
+                            @oninput="_ticketForm.HandleModel"
+                            class="grow w-2/3 bg-gray-100 dark:bg-gray-900 rounded-xl px-2 py-1">
+                    </div>
+                    <div class="flex gap-1 items-center w-full">
+                        <label
+                            for="year-entry-field"
+                            class="grow w-1/3 text-center font-bold"
+                        >Year</label>
+                        <input
+                            type="text"
+                            id="year-entry-field"
+                            placeholder="2012"
+                            maxlength="4"
+                            value="@_ticketForm.Year"
+                            @oninput="@_ticketForm.HandleYear"
+                            class="grow w-2/3 bg-gray-100 dark:bg-gray-900 rounded-xl px-2 py-1">
+                    </div>
+                    <div class="flex gap-1 items-center w-full">
+                        <label
+                            for="color-entry-field"
+                            class="grow w-1/3 text-center font-bold"
+                        >Color</label>
+                        <input
+                            type="text"
+                            id="color-entry-field"
+                            placeholder="Lime Green"
+                            value="@_ticketForm.Color"
+                            @oninput="_ticketForm.HandleColors"
+                            class="grow w-2/3 bg-gray-100 dark:bg-gray-900 rounded-xl px-2 py-1">
+                    </div>
+                </div>
+            </div>
+            <div id="ticket-submission-information" class="p-5 md:w-1/2 md:grow">
+                <div class="flex mb-5 gap-1">
+                    <label for="vehicle-type-selector" class="grow w-1/3 text-right font-bold">Vehicle Type</label>
+                    <select
+                        id="vehicle-type-selector"
+                        @bind-value="_ticketForm.Size"
+                        @bind-value:event="onchange"
+                        class="grow w-2/3 bg-gray-100 dark:bg-gray-900 rounded-xl px-2 py-1">
+                        <option value="">Select a Vehicle Type</option>
+                        <option value="0">Motorcycle</option>
+                        <option value="1">Compact Car</option>
+                        <option value="2">Average Car</option>
+                        <option value="3">Truck</option>
+                    </select>
+                </div>
+                <h3 class="text-center mb-2 text-lg font-bold">Ticket Information</h3>
+                <div id="realtime-data">
+                    <div class="flex">
+                        <span class="w-1/2 text-center">Time</span>
+                        <span class="w-1/2 text-center">@_currentTime</span>
+                    </div>
+                    <div class="flex">
+                        <span class="w-1/2 text-center">Plate</span>
+                        @if (!string.IsNullOrEmpty(_ticketForm.LicencePlate))
+                        {
+                            <span class="w-1/2 text-center">@_ticketForm.LicencePlate</span>
+                        }
+                        else
+                        {
+                            <span class="w-1/2 text-center text-red-600">REQUIRED</span>
+                        }
+                    </div>
+                    <div class="flex">
+                        <span class="gro w-1/2 text-center">Size</span>
+                        @if (_ticketForm.Size == "")
+                        {
+                            <span class="grow w-1/2 text-center text-red-600">REQUIRED</span>
+                        } else if (_ticketForm.Size == "0")
+                        {
+                            <span class="grow w-1/2 text-center">Motorcycle</span>
+                        } else if (_ticketForm.Size == "1")
+                        {
+                            <span class="grow w-1/2 text-center">Compact</span>
+                        } else if (_ticketForm.Size == "2")
+                        {
+                            <span class="grow w-1/2 text-center">Average</span>
+                        } else
+                        {
+                            <span class="grow w-1/2 text-center">Truck</span>
+                        }
+                    </div>
+                    <div class="flex">
+                        <span class="grow w-1/2 text-center">Make</span>
+                        @if (!string.IsNullOrEmpty(_ticketForm.Make))
+                        {
+                            <span class="grow w-1/2 text-center">@_ticketForm.Make</span>
+                        }
+                        else
+                        {
+                            <span class="grow w-1/2 text-center text-red-600">REQUIRED</span>
+                        }
+                    </div>
+                    <div class="flex">
+                        <span class="grow w-1/2 text-center">Model</span>
+                        @if (!string.IsNullOrEmpty(_ticketForm.Model))
+                        {
+                            <span class="grow w-1/2 text-center">@_ticketForm.Model</span>
+                        }
+                        else
+                        {
+                            <span class="grow w-1/2 text-center text-red-600">REQUIRED</span>
+                        }
+                    </div>
+                    <div class="flex">
+                        <span class="grow w-1/2 text-center">Year</span>
+                        @if (!string.IsNullOrEmpty(_ticketForm.Year))
+                        {
+                            <span class="grow w-1/2 text-center">@_ticketForm.Year</span>
+                        }
+                        else
+                        {
+                            <span class="grow w-1/2 text-center text-red-600">REQUIRED</span>
+                        }
+                    </div>
+                    <div class="flex">
+                        <span class="grow w-1/2 text-center">Color</span>
+                        @if (!string.IsNullOrEmpty(_ticketForm.Color))
+                        {
+                            <span class="grow w-1/2 text-center">@_ticketForm.Color</span>
+                        }
+                        else
+                        {
+                            <span class="grow w-1/2 text-center text-red-600">REQUIRED</span>
+                        }
+                    </div>
+                </div>
+            </div>
+        </section>
+        <button
+            @onclick="CreateTicket"
+            type="button"
+            class="w-1/2 h-fit rounded-full bg-gray-800 dark:bg-gray-200 text-gray-200 dark:text-gray-800 py-2 cursor-pointer"
+        >Submit</button>
+    </div>
+
+    <div id="departing" class="bg-white dark:bg-gray-800 rounded-md shadow-md md:grow md:w-1/2 p-5 flex flex-col items-center justify-between gap-3">
+        <div class="mb-3">
+            <h2 class="text-2xl font-bold text-center">Leaving</h2>
+            <p>This form is used to submit a ticket's ID to process parking payment when a vehicle leaves the parking garage.</p>
+        </div>
+        <div class="w-full h-full grow flex flex-col gap-3">
+            <section class="w-full h-2/3 flex flex-col md:flex-row">
+                <div class="p-3 flex flex-col items-center gap-2">
+                    <div class="flex flex-col gap-1 justify-center items-center grow">
+                        <h3 class="text-lg font-bold">Search Ticket by ID</h3>
+                        <div class="flex gap-1 justify-center items-center">
+                            <label for="ticket-lookup-field" class="hidden">Ticket ID</label>
+                            <input
+                                type="text"
+                                id="ticket-lookup-field"
+                                placeholder="Ticket ID"
+                                value="@_ticketLookup.IdInput"
+                                @oninput="_ticketLookup.HandleLookup"
+                                class="grow w-2/3 bg-gray-100 dark:bg-gray-900 rounded-xl px-2 py-1">
+                        </div>
+                        <button
+                            @onclick="LookupTicket"
+                            @onkeydown="KeydownLookupTicket"
+                            class="w-1/2 h-fit rounded-full bg-gray-800 dark:bg-gray-200 text-gray-200 dark:text-gray-800 py-1">Search</button>
+                    </div>
+                </div>
+                <div class="grow flex flex-col items-center gap-3 p-5">
+                    <h3 class="text-lg font-bold">Ticket Information</h3>
+                    <div class="w-full flex">
+                        <span class="w-1/2 font-bold text-center">Ticket</span>
+                        @if (_ticketLookup.Ticket is null)
+                        {
+                            <span class="text-gray-500 w-1/2 text-center">Not Found</span>
+                        }
+                        else
+                        {
+                            <span class="w-1/2 text-center">@_ticketLookup.Ticket.GetId()</span>
+                        }
+                    </div>
+                    <div class="w-full flex">
+                        <span class="w-1/2 font-bold text-center">Plate</span>
+                        @if (_ticketLookup.Ticket is null)
+                        {
+                            <span class="text-gray-500 w-1/2 text-center">Not Found</span>
+                        }
+                        else
+                        {
+                            <span class="w-1/2 text-center"> @_ticketLookup.Ticket.GetLicencePlate()</span>
+                        }
+                    </div>
+                    <div class="w-full flex">
+                        <span class="w-1/2 font-bold text-center">Start Time</span>
+                        @if (_ticketLookup.Ticket is null)
+                        {
+                            <span class="text-gray-500 w-1/2 text-center">Not Found</span>
+                        }
+                        else
+                        {
+                            <span class="w-1/2 text-center">@DateTime.Today.Add(_ticketLookup.Ticket.GetStartTime()).ToString(@"hh\:mm tt")</span>
+                        }
+                    </div>
+                    <div class="w-full flex">
+                        <span class="w-1/2 font-bold text-center">End Time</span>
+                        @if (_ticketLookup.Ticket is null)
+                        {
+                            <span class="text-gray-500 w-1/2 text-center">Not Found</span>
+                        }
+                        else
+                        {
+                            <span class="w-1/2 text-center">@DateTime.Today.Add(_ticketLookup.CurrentTime).ToString(@"hh\:mm tt")</span>
+                        }
+                    </div>
+                    <div class="w-full flex">
+                        <span class="w-1/2 font-bold text-center">Description</span>
+                        @if (_ticketLookup.Ticket is null)
+                        {
+                            <span class="text-gray-500 w-1/2 text-center">Not Found</span>
+                        }
+                        else
+                        {
+                            <span class="w-1/2 text-center">@(_ticketLookup.Vehicle?.GetDescription ?? "Vehicle not found")</span>
+                        }
+                    </div>
+                </div>
+            </section>
+            <div class="w-full h-1/3 flex flex-col justify-end items-center">
+                <button
+                    commandfor="depart"
+                    command="show-modal"
+                    class="w-1/2 h-fit rounded-full bg-gray-800 dark:bg-gray-200 text-gray-200 dark:text-gray-800 py-1">Submit</button>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="w-fit md:w-full flex flex-col md:flex-row divide-y md:divide-y-0 md:divide-x divide-gray-950 dark:divide-gray-50 mx-auto md:mx-0 p-5 md:my-5">
+    <section id="garage-info" class="md:w-1/2 flex flex-col items-center p-5">
+        <h2 class="text-2xl font-bold">Garage Information</h2>
+        <div class="flex gap-1">
+            <span>Spaces Available</span>
+            <span>@Garage.GetRemainingSpaces()</span>
+        </div>
+        <div class="flex gap-1">
+            <span>Max Capacity</span>
+            <span>@Garage.MaxSpaces</span>
+        </div>
+    </section>
+    <section id="ticket-list" class="md:w-1/2 flex flex-col items-center gap-5 p-5">
+        @foreach (var ticket in Garage.Tickets)
+        {
+            <div class="bg-white dark:bg-gray-800 flex flex-col items-center rounded-md shadow-md max-w-fit p-5">
+                <h3>Ticket #@ticket.GetId()</h3>
+                <div>
+                    <span>License Plate</span>
+                    <span>@ticket.GetLicencePlate()</span>
+                </div>
+                <div>
+                    <span>Start Time</span>
+                    <span>@DateTime.Today.Add(ticket.GetStartTime()).ToString(@"HH\:mm tt")</span>
+                </div>
+            </div>
+        }
+    </section>
+</section>
+
+
+@if (_ticketLookup.Ticket is not null && _ticketLookup.Vehicle is not null)
+{
+    <dialog id="depart" class="fixed inset-0 m-auto w-full max-w-md p-10 rounded-lg shadow-xl bg-white backdrop:bg-black/50 backdrop:backdrop-blur-sm">
+        <div class="flex flex-col gap-5">
+            <h2 class="text-lg font-bold text-gray-900 text-center">Confirm Vehicle Departure?</h2>
+            <p class="mt-2 text-sm text-gray-600">You are about to remove one <span class="font-bold">@_ticketLookup.Vehicle.GetDescription with the plate @_ticketLookup.Ticket.GetLicencePlate()</span>. Are you certain that this is the correct vehicle? Clicking <span class="font-bold">confirm</span> will remove it from the garage registry.</p>
+            <div class="flex gap-5 justify-center">
+                <button
+                    commandfor="depart"
+                    command="close"
+                    class="rounded-md px-2 py-1 bg-red-600 font-bold cursor-pointer"
+                    >Cancel</button>
+                <button
+                    commandfor="depart"
+                    command="close"
+                    @onclick="RemoveVehicle"
+                    class="rounded-md px-2 py-1 bg-green-600 font-bold cursor-pointer"
+                    >Confirm</button>
+            </div>
+        </div>
+    </dialog>
+}
+
+@code {
+    readonly TicketForm _ticketForm = new();
+    readonly TicketLookup _ticketLookup = new();
+    private string _currentTime = DateTime.Now.ToString("hh:mm tt");
+    private Timer? _timer;
+
+    private async Task RemoveVehicle()
+    {
+        if (_ticketLookup.Ticket is not null && _ticketLookup.Vehicle is not null)
+        {
+            Garage.Tickets.RemoveAll(ticket => ticket.GetId() == _ticketLookup.Ticket.GetId());
+            Garage.Vehicles.Remove(_ticketLookup.Vehicle);
+        }
+        _ticketLookup.Ticket = null;
+        _ticketLookup.Vehicle = null;
+    }
+
+    public class TicketForm
+    {
+        private string _licensePlate = "";
+        private string _year = "";
+        private string _make = "";
+        private string _model = "";
+        private string _color = "";
+
+        public string LicencePlate
+        {
+            get => _licensePlate;
+            private set
+            {
+                var rawInput = value;
+                if (rawInput.Length == 0)
+                {
+                    _licensePlate = string.Empty;
+                    return;
+                }
+
+                var cleaned = Regex.Replace(rawInput.ToUpperInvariant(), "[^A-Z0-9 ]", "");
+                cleaned = cleaned.TrimStart(' ');
+                if (cleaned.Length > 8) cleaned = cleaned[..8];
+                _licensePlate = cleaned;
+            }
+        }
+
+        public string Year
+        {
+            get => _year;
+            private set
+            {
+                string rawInput = value;
+
+                if (string.IsNullOrEmpty(rawInput))
+                {
+                    _year = rawInput;
+                    return;
+                }
+
+                string cleanedString = Regex.Replace(rawInput, "[^0-9]", string.Empty);
+                cleanedString = cleanedString.TrimStart(' ');
+
+                if (cleanedString.Length > 4)
+                {
+                    cleanedString = cleanedString.Substring(0, 4);
+                }
+
+                _year = cleanedString;
+            }
+        }
+
+        public string Make { get; private set; } = string.Empty;
+        public string Model { get; private set; } = string.Empty;
+        public string Color { get; private set; } = string.Empty;
+        public string Size { get; set; } = string.Empty;
+
+        public void HandlePlate(ChangeEventArgs args) => LicencePlate = args.Value?.ToString() ?? string.Empty;
+        public void HandleYear(ChangeEventArgs args) => Year = args.Value?.ToString() ?? string.Empty;
+        public void HandleMake(ChangeEventArgs args) => Make = LettersOnly(args.Value?.ToString() ?? string.Empty);
+        public void HandleModel(ChangeEventArgs args) => Model = AlphaNumericOnly(args.Value?.ToString() ?? string.Empty);
+        public void HandleColors(ChangeEventArgs args) => Color = LettersOnly(args.Value?.ToString() ?? string.Empty);
+
+        private string LettersOnly(string input)
+        {
+            if (string.IsNullOrEmpty(input)) return string.Empty;
+
+            string allowedCharacters = Regex.Replace(input, "[^A-Za-z ]", string.Empty);
+            allowedCharacters = allowedCharacters.TrimStart(' ');
+            allowedCharacters = Regex.Replace(allowedCharacters, @"\s+", " ");
+
+            return CultureInfo.CurrentCulture.TextInfo.ToTitleCase(allowedCharacters);
+        }
+
+        private string AlphaNumericOnly(string input)
+        {
+            if (string.IsNullOrEmpty(input)) return string.Empty;
+
+            string allowedChars = Regex.Replace(input, @"[^A-Za-z0-9- ]", string.Empty);
+            allowedChars = allowedChars.TrimStart(' ');
+            allowedChars = Regex.Replace(allowedChars, @"\s+", " ");
+
+            return CultureInfo.CurrentCulture.TextInfo.ToTitleCase(allowedChars);
+        }
+    }
+
+    public class TicketLookup
+    {
+        public TimeSpan CurrentTime;
+
+        public string IdInput { get; private set; } = string.Empty;
+        public int? Id { get; private set; }
+        public Vehicle? Vehicle { get; set; }
+        public Ticket? Ticket { get; set; }
+
+        public void HandleLookup(ChangeEventArgs args)
+        {
+            IdInput = NumbersOnly(args.Value?.ToString() ?? string.Empty);
+            Id = int.TryParse(IdInput, out var id) ? id : null;
+        }
+
+        private string NumbersOnly(string input)
+        {
+            if (string.IsNullOrEmpty(input)) return string.Empty;
+
+            return Regex.Replace(input, @"[^0-9]", string.Empty);
+        }
+
+        public void SearchTicketList(GarageState garageState, int id)
+        {
+            Ticket = garageState.Tickets.Find(ticket => ticket.GetId() == id);
+            if (Ticket is null)
+            {
+                Vehicle = null;
+                return;
+            }
+
+            Vehicle = garageState.Vehicles.Find(vehicle => vehicle.LicensePlate == Ticket.GetLicencePlate());
+        }
+
+        public void Clear()
+        {
+            Ticket = null;
+            Vehicle = null;
+            CurrentTime = TimeSpan.Zero;
+        }
+    }
+
+    private void KeydownLookupTicket(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+        {
+            LookupTicket();
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        _timer = new Timer(1000);
+        _timer.Elapsed += UpdateTime;
+        _timer.AutoReset = true;
+        _timer.Enabled = true;
+    }
+
+    private void UpdateTime(object? sender, ElapsedEventArgs e)
+    {
+        _currentTime = DateTime.Now.ToString("hh:mm tt");
+        InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        _timer?.Dispose();
+    }
+
+    public void CreateTicket()
+    {
+        TimeSpan currentTime = DateTime.Now.TimeOfDay;
+
+        void AddVehicleAndTicket(Vehicle vehicle)
+        {
+            Garage.Vehicles.Add(vehicle);
+            Garage.CurrentVehicleCount = Garage.Vehicles.Count;
+            Garage.Tickets.Add(new Ticket(Garage.NextTicketId++, _ticketForm.LicencePlate, currentTime));
+        }
+
+        if (_ticketForm.Size == "0")
+        {
+            AddVehicleAndTicket(new Motorcycle(_ticketForm.LicencePlate, _ticketForm.Make, _ticketForm.Model, _ticketForm.Year, _ticketForm.Color));
+        }
+        else if (_ticketForm.Size == "1")
+        {
+            AddVehicleAndTicket(new Compact(_ticketForm.LicencePlate, _ticketForm.Make, _ticketForm.Model, _ticketForm.Year, _ticketForm.Color));
+        }
+        else if (_ticketForm.Size == "2")
+        {
+            AddVehicleAndTicket(new Car(_ticketForm.LicencePlate, _ticketForm.Make, _ticketForm.Model, _ticketForm.Year, _ticketForm.Color));
+        }
+        else if (_ticketForm.Size == "3")
+        {
+            AddVehicleAndTicket(new Truck(_ticketForm.LicencePlate, _ticketForm.Make, _ticketForm.Model, _ticketForm.Year, _ticketForm.Color));
+        }
+    }
+
+    public void LookupTicket()
+    {
+        if (_ticketLookup.Id is null)
+        {
+            _ticketLookup.Clear();
+            return;
+        }
+
+        _ticketLookup.CurrentTime = DateTime.Now.TimeOfDay;
+        _ticketLookup.SearchTicketList(Garage, _ticketLookup.Id.Value);
+    }
+}
